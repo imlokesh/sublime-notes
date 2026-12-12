@@ -1,6 +1,6 @@
 [package]
 name = "sublime-notes"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Notes that are never unsaved: hot-exit editor with a sidebar, tray icon and capture hotkeys"
 
