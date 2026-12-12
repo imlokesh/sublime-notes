@@ -771,6 +771,11 @@ impl App {
             "trash_note" => to(db.trash_note(int(v, "note_id")?, now)),
             "restore_note" => to(db.restore_note(int(v, "note_id")?)),
             "purge_note" => db.purge_note(int(v, "note_id")?).map(|_| Value::Null),
+            // null when deleted; the note's meta when it was kept, so the page can put it back
+            "discard_note" => {
+                let id = int(v, "note_id")?;
+                if db.discard_if_empty(id)? { Ok(Value::Null) } else { to(db.note_meta(id)) }
+            }
             "empty_trash" => db.empty_trash().map(|_| Value::Null),
             "create_folder" => to(db.create_folder(opt_int(v, "parent_id")?, text(v, "name")?)),
             "rename_folder" => to(db.rename_folder(int(v, "folder_id")?, text(v, "name")?)),

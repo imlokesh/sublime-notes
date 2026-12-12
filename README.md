@@ -121,7 +121,10 @@ Everything is in `%APPDATA%\sublime-notes\` (tray → "Open data folder"):
 | `log.txt` | Errors and housekeeping |
 | `webview\` | WebView2's own data |
 
-Trashed notes are deleted for good 30 days after they were trashed. To restore a backup, quit
+Trashed notes are deleted for good 30 days after they were trashed. A note that was empty when
+you opened it (a fresh Ctrl+N) and is still empty when you switch to another note is deleted
+right away instead of piling up as "Untitled"; a note you emptied yourself, or pinned, stays.
+To restore a backup, quit
 the app and copy a `backups\notes-YYYY-MM-DD.db` over `notes.db` (delete `notes.db-wal` and
 `notes.db-shm` too).
 

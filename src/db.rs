@@ -366,6 +366,19 @@ impl Db {
         Ok(())
     }
 
+    /// Deletes a note the page has walked away from, but only while it holds nothing worth
+    /// keeping: live, unpinned and with a body that is all whitespace. The check is made on
+    /// what is stored, so a stray or late message can never take text with it. Returns
+    /// whether the note was deleted.
+    pub fn discard_if_empty(&self, id: i64) -> Result<bool> {
+        let meta = self.note_meta(id)?;
+        if meta.trashed.is_some() || meta.pinned || !self.get_note(id)?.body.trim().is_empty() {
+            return Ok(false);
+        }
+        self.conn.execute("DELETE FROM notes WHERE id = ?1", [id]).map_err(err)?;
+        Ok(true)
+    }
+
     pub fn empty_trash(&self) -> Result<()> {
         self.conn.execute("DELETE FROM notes WHERE trashed IS NOT NULL", []).map_err(err)?;
         Ok(())
@@ -766,6 +779,41 @@ mod tests {
         d.empty_trash().unwrap();
         assert!(!d.note_exists(a.id).unwrap());
         assert!(d.note_exists(b.id).unwrap());
+    }
+
+    #[test]
+    fn only_empty_live_unpinned_notes_are_discarded() {
+        let d = db();
+        let empty = d.create_note(None, "", 1).unwrap();
+        assert!(d.discard_if_empty(empty.id).unwrap());
+        assert!(!d.note_exists(empty.id).unwrap());
+
+        let blank = d.create_note(None, "  \n\t\r\n ", 1).unwrap();
+        assert!(d.discard_if_empty(blank.id).unwrap());
+        assert!(!d.note_exists(blank.id).unwrap());
+
+        // "Untitled" in the sidebar but not empty: heading marks are still text
+        let marks = d.create_note(None, "###", 1).unwrap();
+        assert!(!d.discard_if_empty(marks.id).unwrap());
+        assert!(d.note_exists(marks.id).unwrap());
+
+        let text = d.create_note(None, "", 1).unwrap();
+        d.save_note(text.id, "\n\nhello", 2).unwrap();
+        assert!(!d.discard_if_empty(text.id).unwrap());
+        assert!(d.note_exists(text.id).unwrap());
+
+        let pinned = d.create_note(None, "", 1).unwrap();
+        d.pin_note(pinned.id, true).unwrap();
+        assert!(!d.discard_if_empty(pinned.id).unwrap());
+        assert!(d.note_exists(pinned.id).unwrap());
+
+        // an empty note in the trash stays, so its Undo toast still works
+        let trashed = d.create_note(None, "", 1).unwrap();
+        d.trash_note(trashed.id, 2).unwrap();
+        assert!(!d.discard_if_empty(trashed.id).unwrap());
+        assert!(d.note_exists(trashed.id).unwrap());
+
+        assert!(d.discard_if_empty(9999).is_err());
     }
 
     #[test]

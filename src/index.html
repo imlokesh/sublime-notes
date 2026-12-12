@@ -462,6 +462,7 @@ function makeEditor(n) {
     rev: 0, dirty: false, inflight: null, timer: 0, err: '', gone: false,
     scroll: +n.scroll || 0, viewTimer: 0, viewSent: `${clamp(n.sel_start)}:${clamp(n.sel_end)}:${Math.round(+n.scroll || 0)}`,
     words: 0, wordsRev: -1,
+    openedBlank: !ta.value.trim(), // only notes that started empty are discarded on leave
   };
   ta.addEventListener('input', e => onInput(ed, e));
   ta.addEventListener('scroll', () => { if (shown === ed) { ed.scroll = ta.scrollTop; queueView(ed); placeHl(); } });
@@ -540,6 +541,31 @@ function leave(ed) {
   ed.seal = true;
   if (ed.dirty) saveNote(ed);
   sendView(ed);
+  discardIfEmpty(ed);
+}
+
+// A note left with nothing in it would only linger in the sidebar as "Untitled": delete it.
+// Only one that was already blank when its editor opened (a fresh Ctrl+N, a leftover empty
+// note): a note the user cleared out keeps its undo history until they trash it themselves.
+// The pending save lands first, so the database holds the same (empty) body the page does,
+// and Rust checks that again before deleting. Pinned and trashed notes are kept.
+const isBlank = ed => !ed.ta.value.trim();
+async function discardIfEmpty(ed) {
+  if (!ed.openedBlank || !isBlank(ed)) return;
+  await saveNote(ed);
+  const meta = S.notes.get(ed.id);
+  // the user may have come back, typed, or trashed it while the save was out
+  if (ed.gone || S.cur === ed.id || ed.dirty || ed.inflight || ed.err || !isBlank(ed)) return;
+  if (!meta || isTrashed(meta) || meta.pinned) return;
+  const id = ed.id;
+  forget(id);
+  render();
+  let kept;
+  try { kept = await rpc('discard_note', { note_id: id }); }
+  catch { return; } // the note is empty anyway; at worst it is back next launch
+  if (kept && kept.id != null) { S.notes.set(kept.id, kept); render(); }
+  // a pin/move reply sent before the discard may have landed since forget() and put it back
+  else if (S.notes.delete(id)) render();
 }
 
 function openNote(id, opts = {}) {
