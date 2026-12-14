@@ -47,12 +47,12 @@ const INDEX: &str = include_str!("index.html");
 const QUIT_GRACE: Duration = Duration::from_millis(1500);
 /// Window moves and resizes are written to settings.json this long after they stop.
 const GEOMETRY_DEBOUNCE: Duration = Duration::from_secs(1);
-/// Keys the page may change with set_setting. Hotkeys are edited by hand in settings.json.
 /// The tray menu's (and the page's) name for the autostart toggle.
 #[cfg(windows)]
 const AUTOSTART_LABEL: &str = "Start with Windows";
 #[cfg(not(windows))]
 const AUTOSTART_LABEL: &str = "Open at login";
+/// Keys the page may change with set_setting. Hotkeys are edited by hand in settings.json.
 const PAGE_SETTINGS: [&str; 6] = ["font_size", "font_family", "word_wrap", "sidebar_width", "theme", "editor_font"];
 
 /// Checks a set_setting from the page: only PAGE_SETTINGS, each with the right kind of value.
