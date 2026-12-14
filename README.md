@@ -12,7 +12,10 @@ each keep their own undo history while the app runs (older ones lose it when the
 to make room). There is no visible version history. The undo is the app's own, not the
 browser's: WebView2 keeps one undo stack for the whole page, which would mix notes together.
 
-Windows 10/11, needs the WebView2 runtime (preinstalled on current Windows).
+Windows 10/11 (needs the WebView2 runtime, preinstalled on current Windows) and macOS 10.15 or
+later (Apple Silicon and Intel). This README uses the Windows keys; on a Mac the app's
+shortcuts are on Cmd instead of Ctrl (⌘N, ⌘P…), and **⋯ → Keyboard shortcuts** (F1) lists
+them with the right symbols.
 
 An independent project, not affiliated with Sublime Text or Sublime HQ.
 
@@ -24,6 +27,26 @@ installs for your user only (no admin prompt) into `%LOCALAPPDATA%\Programs\Subl
 adds a Start menu shortcut, and can set the app to start with Windows. Running a newer setup
 upgrades in place; it asks the running copy to quit first, and the copy saves before it goes.
 Uninstall from Settings → Apps. Your notes in `%APPDATA%\sublime-notes` are kept.
+
+### macOS
+
+Download `SublimeNotes-<version>-macos.dmg` from the same release, open it and drag
+**Sublime Notes** into Applications. It lives in the menu bar (and the Dock); the window's
+close button hides it there, and Quit is in the menu bar icon's menu or ⌘Q.
+
+The app isn't notarized by Apple, so the first launch is blocked: open **System Settings →
+Privacy & Security** and click **Open Anyway** next to the message about Sublime Notes (or run
+`xattr -dr com.apple.quarantine "/Applications/Sublime Notes.app"` once). Capturing selected
+text needs Sublime Notes allowed under **Privacy & Security → Accessibility**: macOS asks the
+first time you use a capture hotkey. Since the app is signed ad hoc, macOS may ask for that
+permission again after an update. On a Mac the whole clipboard (images and files too) is put
+back after a capture. Capture presses Cmd plus the key in the QWERTY C position, so on Dvorak or
+Colemak it only works with the layout's "– QWERTY ⌘" variant. "Open at login" in the menu adds a LaunchAgent at
+`~/Library/LaunchAgents/com.imlokesh.sublime-notes.plist`.
+
+To build it yourself on a Mac: `sh macos/bundle.sh` (needs Rust and the Xcode command line
+tools); the app and the .dmg land in `target/macos/`. GitHub Actions runs the same script
+(`.github/workflows/macos.yml`) and attaches the .dmg to each published release.
 
 ### Build the installer
 
@@ -65,6 +88,7 @@ If another app already owns one of these, Sublime Notes says so when its window 
 | Ctrl+W | Hide the window |
 | Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) | Undo / redo |
 | Ctrl+S | Nothing to do: says everything is saved automatically (or that a save is being retried) |
+| F1 (or Ctrl+/) | All keyboard shortcuts |
 
 The window's X hides it to the tray; minimize works as usual. Quit from the tray menu. If a
 note can't be saved at that moment (the database is locked or the disk is full), Quit doesn't
@@ -111,7 +135,8 @@ front, read the text from the clipboard, then put your previous clipboard text b
 
 ## Data
 
-Everything is in `%APPDATA%\sublime-notes\` (tray → "Open data folder"):
+Everything is in `%APPDATA%\sublime-notes\` (on macOS `~/Library/Application Support/sublime-notes/`;
+tray → "Open data folder"):
 
 | | |
 |---|---|
@@ -119,7 +144,7 @@ Everything is in `%APPDATA%\sublime-notes\` (tray → "Open data folder"):
 | `backups\` | A copy of the database made once a day at startup; the newest 7 are kept |
 | `settings.json` | Settings, see below |
 | `log.txt` | Errors and housekeeping |
-| `webview\` | WebView2's own data |
+| `webview\` | WebView2's own data (Windows only) |
 
 Trashed notes are deleted for good 30 days after they were trashed. A note that was empty when
 you opened it (a fresh Ctrl+N) and is still empty when you switch to another note is deleted

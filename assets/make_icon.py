@@ -1,7 +1,9 @@
 """Draws assets/icon.ico: a dark rounded tile with a note page (folded corner, text lines).
 
 Run from the crate root: python assets/make_icon.py (needs Pillow). The .ico is committed,
-so this only needs running again to change the design.
+so this only needs running again to change the design. It also writes icon.png (256 px: the
+macOS menu bar icon, embedded by main.rs) and icon-1024.png (the source of the macOS app
+icon, which the release workflow turns into an .icns).
 """
 from PIL import Image, ImageDraw
 
@@ -34,3 +36,4 @@ if __name__ == "__main__":
     sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]
     big.save("assets/icon.ico", sizes=[(s, s) for s in sizes])
     big.resize((256, 256), Image.LANCZOS).save("assets/icon.png")
+    big.save("assets/icon-1024.png")

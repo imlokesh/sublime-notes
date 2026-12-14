@@ -1,5 +1,5 @@
-//! Grabs the text selected in whatever app has the focus, by pressing Ctrl+C for it and
-//! reading the clipboard. There is no general Windows API for "the selection", and this is
+//! Grabs the text selected in whatever app has the focus, by pressing Ctrl+C (Cmd+C on macOS)
+//! for it and reading the clipboard. There is no general Windows API for "the selection", and this is
 //! what every clipper does. Runs on a worker thread: it sleeps in short polls for up to ~2.5 s.
 //!
 //! Limits: apps running elevated ignore input sent from a non-elevated process (UIPI), so
@@ -148,11 +148,170 @@ mod imp {
     }
 }
 
-#[cfg(not(windows))]
+/// macOS: the same idea with Cmd+C, posted as a CGEvent. macOS only delivers synthetic input
+/// from apps the user has allowed under Privacy & Security → Accessibility: `permission`
+/// asks for that (macOS shows its own prompt the first time) before a capture starts.
+/// The whole previous clipboard is put back, every item in every format.
+///
+/// Known gap: Cmd+C is sent as the key in the QWERTY C position. On a layout that moves C
+/// (Dvorak, Colemak) apps see Cmd+<another letter>, unless the layout is a "– QWERTY ⌘" one.
+#[cfg(target_os = "macos")]
+mod imp {
+    use core_foundation::base::TCFType;
+    use core_foundation::boolean::CFBoolean;
+    use core_foundation::dictionary::{CFDictionary, CFDictionaryRef};
+    use core_foundation::string::{CFString, CFStringRef};
+    use core_graphics::event::{CGEvent, CGEventFlags, CGEventTapLocation};
+    use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
+    use objc2::rc::Retained;
+    use objc2::runtime::ProtocolObject;
+    use objc2_app_kit::{NSPasteboard, NSPasteboardItem, NSPasteboardType};
+    use objc2_foundation::{NSArray, NSData};
+    use std::thread::sleep;
+    use std::time::{Duration, Instant};
+
+    const POLL: Duration = Duration::from_millis(10);
+    /// kVK_ANSI_C: a virtual key code, the same on every keyboard layout's C position
+    const KEY_C: u16 = 8;
+    const MODIFIERS: u64 = 0x0002_0000 | 0x0004_0000 | 0x0008_0000 | 0x0010_0000; // shift ctrl alt cmd
+
+    #[link(name = "ApplicationServices", kind = "framework")]
+    extern "C" {
+        static kAXTrustedCheckOptionPrompt: CFStringRef;
+        fn AXIsProcessTrustedWithOptions(options: CFDictionaryRef) -> bool;
+    }
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        fn CGEventSourceFlagsState(state: i32) -> u64;
+    }
+
+    /// None if captures can work; otherwise what to tell the user. The first call with no
+    /// permission makes macOS show its "allow in Accessibility" prompt.
+    pub fn permission() -> Option<&'static str> {
+        let key = unsafe { CFString::wrap_under_get_rule(kAXTrustedCheckOptionPrompt) };
+        let opts = CFDictionary::from_CFType_pairs(&[(key, CFBoolean::true_value())]);
+        if unsafe { AXIsProcessTrustedWithOptions(opts.as_concrete_TypeRef()) } {
+            None
+        } else {
+            Some("Capturing needs Sublime Notes allowed in System Settings → Privacy & Security → Accessibility")
+        }
+    }
+
+    fn change_count() -> isize {
+        NSPasteboard::generalPasteboard().changeCount()
+    }
+
+    /// Everything on the pasteboard: each item with the data of each of its types, so text,
+    /// rich text, images and files all come back.
+    struct Saved(Vec<Vec<(Retained<NSPasteboardType>, Retained<NSData>)>>);
+
+    impl Saved {
+        fn read() -> Saved {
+            let pb = NSPasteboard::generalPasteboard();
+            let items = pb.pasteboardItems().map(|a| a.to_vec()).unwrap_or_default();
+            Saved(
+                items
+                    .iter()
+                    .map(|item| item.types().iter().filter_map(|t| item.dataForType(&t).map(|d| (t, d))).collect())
+                    .collect(),
+            )
+        }
+
+        fn restore(self) {
+            let pb = NSPasteboard::generalPasteboard();
+            pb.clearContents();
+            if self.0.is_empty() {
+                return;
+            }
+            let items: Vec<Retained<ProtocolObject<dyn objc2_app_kit::NSPasteboardWriting>>> = self
+                .0
+                .into_iter()
+                .map(|types| {
+                    let item = NSPasteboardItem::new();
+                    for (t, d) in types {
+                        item.setData_forType(&d, &t);
+                    }
+                    ProtocolObject::from_retained(item)
+                })
+                .collect();
+            pb.writeObjects(&NSArray::from_retained_slice(&items));
+        }
+    }
+
+    fn clipboard() -> Option<arboard::Clipboard> {
+        (0..5).find_map(|_| arboard::Clipboard::new().map_err(|_| sleep(Duration::from_millis(20))).ok())
+    }
+
+    /// The hotkey's Ctrl/Alt are usually still down: give the user a second to let go, so the
+    /// app in front doesn't see them alongside the Cmd+C.
+    fn wait_for_modifiers() {
+        let until = Instant::now() + Duration::from_secs(1);
+        // 0 = kCGEventSourceStateCombinedSessionState: what the keyboard is doing right now
+        while Instant::now() < until && unsafe { CGEventSourceFlagsState(0) } & MODIFIERS != 0 {
+            sleep(POLL);
+        }
+    }
+
+    fn send_copy() -> bool {
+        // a private source: its events don't pick up the modifiers held on the real keyboard
+        let Ok(src) = CGEventSource::new(CGEventSourceStateID::Private) else { return false };
+        for down in [true, false] {
+            let Ok(e) = CGEvent::new_keyboard_event(src.clone(), KEY_C, down) else { return false };
+            e.set_flags(CGEventFlags::CGEventFlagCommand);
+            e.post(CGEventTapLocation::HID);
+        }
+        true
+    }
+
+    pub fn grab_selection() -> Option<String> {
+        wait_for_modifiers();
+        let before = Saved::read();
+        let seq = change_count();
+        if !send_copy() {
+            return None;
+        }
+        let until = Instant::now() + Duration::from_millis(500);
+        while change_count() == seq {
+            if Instant::now() >= until {
+                // a late copy still lands on the user's clipboard: put theirs back over it
+                let late = Instant::now() + Duration::from_secs(1);
+                while Instant::now() < late {
+                    if change_count() != seq {
+                        sleep(Duration::from_millis(50));
+                        before.restore();
+                        break;
+                    }
+                    sleep(POLL);
+                }
+                return None;
+            }
+            sleep(POLL);
+        }
+        // the count goes up when the app clears the pasteboard, a moment before it writes
+        let text = (0..10).find_map(|i| {
+            if i > 0 {
+                sleep(Duration::from_millis(20));
+            }
+            clipboard().and_then(|mut c| c.get_text().ok())
+        });
+        before.restore();
+        text.map(|t| t.replace("\r\n", "\n")).filter(|t| !t.trim().is_empty())
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 mod imp {
     pub fn grab_selection() -> Option<String> {
         None
     }
+}
+
+/// None if a capture can run; otherwise why it can't (macOS: no Accessibility permission).
+#[cfg(target_os = "macos")]
+pub use imp::permission;
+#[cfg(not(target_os = "macos"))]
+pub fn permission() -> Option<&'static str> {
+    None
 }
 
 pub use imp::grab_selection;
