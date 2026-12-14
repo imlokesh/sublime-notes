@@ -13,7 +13,9 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    # Intel: the script cross-builds Apple Silicon too, and arm64 runners are often
+    # unavailable (jobs sat unassigned for 15 minutes and failed)
+    runs-on: macos-15-intel
     permissions:
       contents: write # gh release upload
     steps:
