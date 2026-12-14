@@ -2,7 +2,7 @@
 //! paints and while it resizes) and whether its title bar is light or dark. The page's CSS has
 //! the real colours; the backgrounds here are copies of each theme's `--bg`.
 
-/// What settings.json "theme" may be. "system" is Paper or Graphite, following Windows.
+/// What settings.json "theme" may be. "system" is Paper or Graphite, following the OS.
 pub const THEMES: [&str; 7] = ["system", "paper", "graphite", "midnight", "fluent", "ember", "sublime"];
 /// What settings.json "editor_font" may be.
 pub const EDITOR_FONTS: [&str; 3] = ["mono", "sans", "serif"];
@@ -58,7 +58,21 @@ pub fn os_prefers_light() -> bool {
     r != ERROR_SUCCESS || data != 0
 }
 
-#[cfg(not(windows))]
+/// Whether macOS is in light mode, as AppKit sees it right now (Auto mode included). Only
+/// asked while the theme is "system", when the window passes None to tao and the app's
+/// appearance follows the OS's. Main thread only; anywhere else it says light.
+#[cfg(target_os = "macos")]
+pub fn os_prefers_light() -> bool {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication};
+    use objc2_foundation::NSArray;
+    let Some(mtm) = MainThreadMarker::new() else { return true };
+    let names = unsafe { NSArray::from_slice(&[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]) };
+    let best = NSApplication::sharedApplication(mtm).effectiveAppearance().bestMatchFromAppearancesWithNames(&names);
+    !best.is_some_and(|n| &*n == unsafe { NSAppearanceNameDarkAqua })
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn os_prefers_light() -> bool {
     true
 }

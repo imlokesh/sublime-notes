@@ -2,8 +2,8 @@
 //! so closing and reopening shows everything exactly as it was. It lives in the tray and has
 //! global hotkeys to show it and to clip the selection from any other app into a note.
 //!
-//! The UI is one web page (index.html, embedded) in a WebView2 window, served from a custom
-//! protocol. The page asks for everything over IPC; this side owns the database, the window,
+//! The UI is one web page (index.html, embedded) in a WebView2 window (WKWebView on macOS),
+//! served from a custom protocol. The page asks for everything over IPC; this side owns the database, the window,
 //! the tray icon and the hotkeys, all on the event-loop thread.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -36,14 +36,23 @@ use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIc
 use wry::http::{header, Response};
 use wry::{NewWindowResponse, WebContext, WebView, WebViewBuilder};
 
-/// Where the custom protocol "sn" lives on Windows: WebView2 maps it to http://sn.localhost/.
+/// Where the custom protocol "sn" lives: WebView2 maps it to http://sn.localhost/, WKWebView
+/// serves it as is.
+#[cfg(windows)]
 const URL: &str = "http://sn.localhost/";
+#[cfg(not(windows))]
+const URL: &str = "sn://localhost/";
 const INDEX: &str = include_str!("index.html");
 /// How long Quit waits for the page to say its last edits are saved.
 const QUIT_GRACE: Duration = Duration::from_millis(1500);
 /// Window moves and resizes are written to settings.json this long after they stop.
 const GEOMETRY_DEBOUNCE: Duration = Duration::from_secs(1);
 /// Keys the page may change with set_setting. Hotkeys are edited by hand in settings.json.
+/// The tray menu's (and the page's) name for the autostart toggle.
+#[cfg(windows)]
+const AUTOSTART_LABEL: &str = "Start with Windows";
+#[cfg(not(windows))]
+const AUTOSTART_LABEL: &str = "Open at login";
 const PAGE_SETTINGS: [&str; 6] = ["font_size", "font_family", "word_wrap", "sidebar_width", "theme", "editor_font"];
 
 /// Checks a set_setting from the page: only PAGE_SETTINGS, each with the right kind of value.
@@ -68,8 +77,25 @@ fn check_page_setting(key: &str, value: &Value) -> Result<(), String> {
 
 // ---- data dir, log, fatal errors ----
 
+#[cfg(windows)]
 fn data_dir() -> PathBuf {
     std::env::var_os("APPDATA").map_or_else(|| PathBuf::from("."), |d| PathBuf::from(d).join("sublime-notes"))
+}
+
+#[cfg(target_os = "macos")]
+fn data_dir() -> PathBuf {
+    std::env::var_os("HOME").map_or_else(
+        || PathBuf::from("."),
+        |h| PathBuf::from(h).join("Library/Application Support/sublime-notes"),
+    )
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn data_dir() -> PathBuf {
+    std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+        .map_or_else(|| PathBuf::from("."), |d| d.join("sublime-notes"))
 }
 
 static LOG: OnceLock<PathBuf> = OnceLock::new();
@@ -98,6 +124,13 @@ fn fail(msg: &str) -> ! {
         let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
         let (text, caption) = (wide(msg), wide("Sublime Notes"));
         unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), caption.as_ptr(), MB_ICONERROR) };
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let quoted = format!("\"{}\"", msg.replace('\\', "\\\\").replace('"', "\\\""));
+        let _ = std::process::Command::new("osascript")
+            .args(["-e", &format!("display alert \"Sublime Notes\" message {quoted} as critical")])
+            .status();
     }
     std::process::exit(1);
 }
@@ -232,6 +265,101 @@ mod winmsg {
     }
 }
 
+/// macOS: the app menu, and showing/hiding the app as a whole. Without a main menu holding
+/// the standard Edit items, Cmd+C/V/X/A do nothing in a WKWebView: AppKit routes them through
+/// the menu. Quit is our own item, not AppKit's, so it saves first like the tray's Quit.
+#[cfg(target_os = "macos")]
+mod mac {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::NSApplication;
+    use tray_icon::menu::accelerator::{Accelerator, Code, Modifiers};
+    use tray_icon::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
+
+    pub fn app_menu() -> Option<Menu> {
+        let about = AboutMetadata { version: Some(env!("CARGO_PKG_VERSION").into()), ..Default::default() };
+        let quit = MenuItem::with_id(
+            "quit",
+            "Quit Sublime Notes",
+            true,
+            Some(Accelerator::new(Modifiers::META, Code::KeyQ)),
+        );
+        let app = Submenu::with_items(
+            "Sublime Notes",
+            true,
+            &[
+                &PredefinedMenuItem::about(None, Some(about)),
+                &PredefinedMenuItem::separator(),
+                &PredefinedMenuItem::services(None),
+                &PredefinedMenuItem::separator(),
+                &PredefinedMenuItem::hide(None),
+                &PredefinedMenuItem::hide_others(None),
+                &PredefinedMenuItem::show_all(None),
+                &PredefinedMenuItem::separator(),
+                &quit,
+            ],
+        )
+        .ok()?;
+        // the page handles Cmd+Z itself (per-note undo); the menu's Undo reaches it as a
+        // historyUndo beforeinput, which the page also takes
+        let edit = Submenu::with_items(
+            "Edit",
+            true,
+            &[
+                &PredefinedMenuItem::undo(None),
+                &PredefinedMenuItem::redo(None),
+                &PredefinedMenuItem::separator(),
+                &PredefinedMenuItem::cut(None),
+                &PredefinedMenuItem::copy(None),
+                &PredefinedMenuItem::paste(None),
+                &PredefinedMenuItem::select_all(None),
+            ],
+        )
+        .ok()?;
+        let window = Submenu::with_items(
+            "Window",
+            true,
+            &[&PredefinedMenuItem::minimize(None), &PredefinedMenuItem::fullscreen(None)],
+        )
+        .ok()?;
+        let menu = Menu::with_items(&[&app, &edit, &window]).ok()?;
+        menu.init_for_nsapp();
+        window.set_as_windows_menu_for_nsapp();
+        Some(menu)
+    }
+
+    /// Hiding the window alone would leave the app active with nothing on screen: hide the
+    /// app, so the app that was in front before comes back.
+    pub fn hide_app() {
+        if let Some(mtm) = MainThreadMarker::new() {
+            NSApplication::sharedApplication(mtm).hide(None);
+        }
+    }
+
+    /// Undo `hide_app` (or Cmd+H) and come to the front: a hidden app's windows don't count
+    /// as visible, and tao only activates the app for a visible window.
+    pub fn activate_app() {
+        if let Some(mtm) = MainThreadMarker::new() {
+            let app = NSApplication::sharedApplication(mtm);
+            app.unhide(None);
+            #[allow(deprecated)]
+            app.activateIgnoringOtherApps(true);
+        }
+    }
+
+    /// The menu bar icon, from the PNG the Windows icon is drawn from.
+    pub fn tray_icon() -> Result<tray_icon::Icon, String> {
+        let png = include_bytes!("../assets/icon.png");
+        let mut reader = png::Decoder::new(std::io::Cursor::new(&png[..])).read_info().map_err(|e| e.to_string())?;
+        let mut buf = vec![0; reader.output_buffer_size().ok_or("icon too big")?];
+        let info = reader.next_frame(&mut buf).map_err(|e| e.to_string())?;
+        if info.color_type != png::ColorType::Rgba || info.bit_depth != png::BitDepth::Eight {
+            return Err(format!("icon.png is {:?} {:?}, not 8-bit RGBA", info.color_type, info.bit_depth));
+        }
+        buf.truncate(info.buffer_size());
+        tray_icon::Icon::from_rgba(buf, info.width, info.height).map_err(|e| e.to_string())
+    }
+}
+
 #[cfg(not(windows))]
 mod winmsg {
     pub fn deactivated_within(_: std::time::Duration) -> bool {
@@ -259,7 +387,7 @@ impl Settings {
             "show_on_capture_new": true,
             "show_on_capture_append": false,
             "font_size": 15,
-            "font_family": "Consolas, 'Cascadia Mono', monospace",
+            "font_family": "Consolas, 'Cascadia Mono', 'SF Mono', Menlo, monospace",
             "word_wrap": true,
             "theme": theme::DEFAULT_THEME,
             "editor_font": "mono",
@@ -372,7 +500,8 @@ enum UserEvent {
     Tray(TrayIconEvent),
     Menu(MenuEvent),
     Hotkey(GlobalHotKeyEvent),
-    /// a second instance was launched
+    /// a second instance was launched (macOS doesn't need this: the Dock reopens the app)
+    #[cfg_attr(not(windows), allow(dead_code))]
     Show,
     /// `sublime-notes --quit` (the installer) asked this copy to quit
     #[cfg_attr(not(windows), allow(dead_code))]
@@ -397,6 +526,9 @@ struct App {
     queued: Vec<String>,
     tray: Option<TrayIcon>,
     autostart_item: Option<CheckMenuItem>,
+    /// macOS: the menu bar's app menu, kept alive for as long as it's installed
+    #[cfg(target_os = "macos")]
+    _app_menu: Option<Menu>,
     _hotkeys: Option<GlobalHotKeyManager>,
     actions: HashMap<u32, Action>,
     capturing: Arc<AtomicBool>,
@@ -444,6 +576,8 @@ impl App {
     }
 
     fn show(&mut self) {
+        #[cfg(target_os = "macos")]
+        mac::activate_app();
         self.window.set_visible(true);
         if self.window.is_minimized() {
             self.window.set_minimized(false);
@@ -469,6 +603,8 @@ impl App {
         }
         self.save_geometry();
         self.window.set_visible(false);
+        #[cfg(target_os = "macos")]
+        mac::hide_app();
     }
 
     /// Hide if the user is looking at the window, else bring it up. `focused` is passed in
@@ -559,7 +695,11 @@ impl App {
     }
 
     fn make_tray(&mut self) {
-        let autostart_item = CheckMenuItem::with_id("autostart", "Start with Windows", true, autostart::is_enabled(), None);
+        #[cfg(target_os = "macos")]
+        {
+            self._app_menu = mac::app_menu();
+        }
+        let autostart_item = CheckMenuItem::with_id("autostart", AUTOSTART_LABEL, true, autostart::is_enabled(), None);
         let menu = Menu::new();
         let items: [&dyn tray_icon::menu::IsMenuItem; 7] = [
             &MenuItem::with_id("show", "Show Sublime Notes", true, None),
@@ -578,7 +718,11 @@ impl App {
             .with_menu_on_left_click(false)
             .with_tooltip("Sublime Notes");
         #[cfg(windows)]
-        let builder = match tray_icon::Icon::from_resource(1, None) {
+        let icon = tray_icon::Icon::from_resource(1, None).map_err(|e| e.to_string());
+        #[cfg(target_os = "macos")]
+        let icon = mac::tray_icon();
+        #[cfg(any(windows, target_os = "macos"))]
+        let builder = match icon {
             Ok(icon) => builder.with_icon(icon),
             Err(e) => {
                 log(&format!("can't load the tray icon: {e}"));
@@ -606,7 +750,13 @@ impl App {
     }
 
     fn open_data_dir(&self) -> Result<(), String> {
-        std::process::Command::new("explorer.exe")
+        #[cfg(windows)]
+        let opener = "explorer.exe";
+        #[cfg(target_os = "macos")]
+        let opener = "open";
+        #[cfg(not(any(windows, target_os = "macos")))]
+        let opener = "xdg-open";
+        std::process::Command::new(opener)
             .arg(&self.data)
             .spawn()
             .map(|_| ())
@@ -624,6 +774,11 @@ impl App {
             } else {
                 self.toast("Already in Sublime Notes");
             }
+            return;
+        }
+        if let Some(why) = capture::permission() {
+            self.toast(why);
+            self.show();
             return;
         }
         if self.capturing.swap(true, Ordering::SeqCst) {
@@ -755,6 +910,7 @@ impl App {
                         "show_on_capture_new": s["show_on_capture_new"], "show_on_capture_append": s["show_on_capture_append"],
                     },
                     "autostart": autostart::is_enabled(),
+                    "autostart_label": AUTOSTART_LABEL,
                     "data_dir": self.data.to_string_lossy(),
                 }))
             }
@@ -831,6 +987,8 @@ impl App {
     fn handle(&mut self, event: Event<UserEvent>) {
         match event {
             Event::NewEvents(StartCause::Init) => self.make_tray(),
+            // macOS: the Dock icon was clicked
+            Event::Reopen { .. } => self.show(),
             Event::WindowEvent { event, .. } => match event {
                 // X hides to the tray; Quit is in the tray menu
                 WindowEvent::CloseRequested => self.hide(),
@@ -864,7 +1022,7 @@ impl App {
                         self.push("window.snCommand&&snCommand('new_note')".into());
                     }
                     "autostart" => {
-                        // the menu has already flipped the check mark: make the registry match it
+                        // the menu has already flipped the check mark: make the login item match it
                         let want = self.autostart_item.as_ref().is_some_and(|i| i.is_checked());
                         if let Err(e) = self.set_autostart(want) {
                             log(&e);
@@ -972,6 +1130,23 @@ fn main() {
 
     #[cfg(windows)]
     let show_event = single_instance::claim().unwrap_or_else(|| std::process::exit(0));
+    // macOS: launching the .app again just reopens the running copy, but the login item
+    // starts the binary directly and can race a copy macOS reopens at login. The lock is
+    // the OS's, so it goes away with the process however it ends.
+    #[cfg(not(windows))]
+    let _instance = {
+        let lock = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(data.join("instance.lock"))
+            .unwrap_or_else(|e| fail(&format!("Can't open {}: {e}", data.join("instance.lock").display())));
+        match lock.try_lock() {
+            Ok(()) => lock,
+            Err(fs::TryLockError::WouldBlock) => std::process::exit(0),
+            Err(fs::TryLockError::Error(e)) => fail(&format!("Can't lock the data folder: {e}")),
+        }
+    };
 
     let db = Db::open(&data.join("notes.db")).unwrap_or_else(|e| fail(&format!("Can't open the notes database:\n{e}")));
     housekeeping(&db, &data);
@@ -1076,6 +1251,8 @@ fn main() {
         queued: Vec::new(),
         tray: None,
         autostart_item: None,
+        #[cfg(target_os = "macos")]
+        _app_menu: None,
         _hotkeys: None,
         actions: HashMap::new(),
         capturing: Arc::new(AtomicBool::new(false)),

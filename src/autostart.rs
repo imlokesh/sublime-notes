@@ -1,5 +1,6 @@
-//! "Start with Windows": a value under HKCU's Run key that launches this exe with --hidden,
-//! so the app comes up in the tray at logon without a window popping open.
+//! "Start with Windows" / "Open at login": launches this program with --hidden at logon, so
+//! it comes up in the tray (menu bar) without a window popping open. On Windows a value under
+//! HKCU's Run key; on macOS a LaunchAgent in ~/Library/LaunchAgents.
 
 #[cfg(windows)]
 mod imp {
@@ -62,14 +63,81 @@ mod imp {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+mod imp {
+    use std::path::PathBuf;
+
+    const LABEL: &str = "com.imlokesh.sublime-notes";
+
+    fn plist() -> Option<PathBuf> {
+        let home = std::env::var_os("HOME")?;
+        Some(PathBuf::from(home).join("Library/LaunchAgents").join(format!("{LABEL}.plist")))
+    }
+
+    fn xml_escape(s: &str) -> String {
+        s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    }
+
+    /// The login item exists and starts this copy: one left behind by a copy that was moved
+    /// or deleted counts as off, and turning it on again rewrites it.
+    pub fn is_enabled() -> bool {
+        let (Some(p), Ok(exe)) = (plist(), std::env::current_exe()) else { return false };
+        let want = format!("<string>{}</string>", xml_escape(&exe.to_string_lossy()));
+        std::fs::read_to_string(p).is_ok_and(|xml| xml.contains(&want))
+    }
+
+    pub fn set_enabled(on: bool) -> Result<(), String> {
+        let path = plist().ok_or("can't find your home folder")?;
+        if !on {
+            return match std::fs::remove_file(&path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("can't remove the login item: {e}")),
+                _ => Ok(()),
+            };
+        }
+        // the binary inside the .app: launchd starts it directly, and it finds its bundle
+        let exe = std::env::current_exe().map_err(|e| format!("can't find this program's path: {e}"))?;
+        let exe = exe.to_string_lossy();
+        // running from the dmg, or from where it was downloaded (Gatekeeper's App Translocation
+        // runs it from a random read-only path): both paths are gone after a restart
+        if exe.starts_with("/Volumes/") || exe.contains("/AppTranslocation/") {
+            return Err("move Sublime Notes to Applications and open it from there first".into());
+        }
+        let exe = xml_escape(&exe);
+        let xml = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>{LABEL}</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>{exe}</string>
+        <string>--hidden</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>ProcessType</key>
+    <string>Interactive</string>
+</dict>
+</plist>
+"#
+        );
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| format!("can't create {}: {e}", dir.display()))?;
+        }
+        std::fs::write(&path, xml).map_err(|e| format!("can't write the login item: {e}"))
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 mod imp {
     pub fn is_enabled() -> bool {
         false
     }
 
     pub fn set_enabled(_on: bool) -> Result<(), String> {
-        Err("Start with Windows is only available on Windows".into())
+        Err("Starting at login isn't available on this system".into())
     }
 }
 

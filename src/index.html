@@ -279,18 +279,20 @@ try {
   #sSave.trash::before { background: var(--faint); }
 
   /* ---------- floating ---------- */
-  #menu { position: fixed; z-index: 50; min-width: 190px; padding: 5px; border-radius: calc(var(--r) + 3px); background: var(--menu);
+  .menu { position: fixed; z-index: 50; min-width: 190px; padding: 5px; border-radius: calc(var(--r) + 3px); background: var(--menu);
     border: 1px solid var(--line2); box-shadow: 0 12px 32px var(--shadow); outline: 0; }
-  #menu .mi { display: flex; align-items: center; gap: 18px; height: 28px; padding: 0 10px 0 26px; border-radius: var(--r); position: relative; outline: 0; }
-  #menu .mi:hover, #menu .mi:focus { background: var(--menu-hover); }
-  #menu .mi.danger { color: var(--danger-fg); }
-  #menu .mi.dis { color: var(--faint); pointer-events: none; }
-  #menu .mi.on::before { content: ""; position: absolute; left: 10px; top: 9px; width: 4px; height: 8px; border: solid var(--accent); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
-  #menu .mi span { flex: 1; }
-  #menu .mi small { color: var(--faint); font-size: 11.5px; }
-  #menu .mi.sub small { font-size: 14px; line-height: 1; }
-  #menu .mh { padding: 5px 10px 3px 26px; color: var(--faint); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
-  #menu .sep { height: 1px; margin: 4px 6px; background: var(--line2); }
+  .menu .mi { display: flex; align-items: center; gap: 18px; height: 28px; padding: 0 10px 0 26px; border-radius: var(--r); position: relative; outline: 0; }
+  .menu .mi:hover, .menu .mi:focus, .menu .mi.open { background: var(--menu-hover); }
+  .menu .mi.danger { color: var(--danger-fg); }
+  .menu .mi.dis { color: var(--faint); pointer-events: none; }
+  .menu .mi.on::before { content: ""; position: absolute; left: 10px; top: 9px; width: 4px; height: 8px; border: solid var(--accent); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+  .menu .mi span { flex: 1; }
+  .menu .mi small { color: var(--faint); font-size: 11.5px; }
+  .menu .mi.sub small { font-size: 14px; line-height: 1; }
+  .menu .mh { padding: 5px 10px 3px 26px; color: var(--faint); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+  .menu .sep { height: 1px; margin: 4px 6px; background: var(--line2); }
+
+  #submenu { z-index: 51; }
 
   .scrim { position: fixed; inset: 0; z-index: 40; background: var(--scrim); }
   #pal .box { position: absolute; top: 12vh; left: 50%; transform: translateX(-50%); width: min(620px, 90vw); border-radius: calc(var(--r) + 5px);
@@ -316,6 +318,18 @@ try {
   #dlg .btns button:hover { background: var(--press2); }
   #dOk { background: var(--accent-bg) !important; color: var(--accent-text); }
   #dOk.danger { background: var(--danger-bg) !important; color: var(--danger-fg); }
+
+  #help { display: grid; place-items: center; }
+  #help .box { width: min(640px, 92vw); max-height: 84vh; overflow: auto; padding: 18px 22px 20px; border-radius: calc(var(--r) + 5px);
+    background: var(--dialog); border: 1px solid var(--line2); box-shadow: 0 20px 50px var(--shadow); outline: 0; }
+  #help h2 { margin: 0 0 4px; font-size: 14.5px; font-weight: 600; }
+  #help .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 4px 28px; }
+  #help h3 { margin: 14px 0 4px; color: var(--faint); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+  #help table { border-collapse: collapse; width: 100%; }
+  #help td { padding: 4px 0; vertical-align: top; color: var(--dim); }
+  #help td:first-child { width: 1%; padding-right: 14px; white-space: nowrap; }
+  #help kbd + kbd { margin-left: 3px; }
+  #help .note { margin: 14px 0 0; color: var(--faint); font-size: 12px; line-height: 1.5; }
 
   #toast { position: fixed; z-index: 60; left: 50%; bottom: 40px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px;
     max-width: min(560px, 90vw); padding: 9px 14px; border-radius: calc(var(--r) + 2px); background: var(--toast); color: var(--toast-fg);
@@ -357,14 +371,21 @@ try {
   </div>
   <footer id="status"><span id="sSave"></span><span class="grow"></span><span id="sPos"></span></footer>
 </main>
-<div id="menu" tabindex="-1" hidden></div>
+<div id="menu" class="menu" tabindex="-1" hidden></div>
+<div id="submenu" class="menu" tabindex="-1" hidden></div>
 <div id="pal" class="scrim" hidden><div class="box"><input id="pq" type="text" spellcheck="false" autocomplete="off" placeholder="Go to note…"><div id="plist"></div></div></div>
 <div id="dlg" class="scrim" hidden><div class="box"><div id="dTitle"></div><div id="dText"></div>
   <div class="btns"><button id="dCancel">Cancel</button><button id="dOk">OK</button></div></div></div>
+<div id="help" class="scrim" hidden><div class="box" tabindex="-1" role="dialog" aria-labelledby="hTitle"><h2 id="hTitle">Keyboard shortcuts</h2><div id="hBody"></div></div></div>
 <div id="toast" hidden><span id="toastText"></span><button id="toastAct" hidden></button></div>
 <div id="mirror" aria-hidden="true"></div>
 <script>
 'use strict';
+// macOS: the app's shortcuts are on Cmd, and labels use the Mac symbols. The global hotkeys
+// in settings.json mean what they say (Ctrl is the Control key there too).
+const MAC = /^Mac/.test(navigator.platform);
+const kb = s => !MAC || !s ? s : s.replace(/Ctrl\+/g, '⌘').replace(/Alt\+/g, '⌥').replace(/Shift\+/g, '⇧').replace(/\bDel(ete)?\b/g, '⌫');
+const kbGlobal = s => !MAC || !s ? s : s.replace(/Ctrl\+/gi, '⌃').replace(/Alt\+/gi, '⌥').replace(/Shift\+/gi, '⇧').replace(/(Super|Cmd|Command|Meta)\+/gi, '⌘');
 // Everything the user sees. Rust owns persistence; this page owns editing. Every note body edit
 // goes: textarea input -> per-note undo record -> debounced save_note (one in flight per note).
 
@@ -1244,7 +1265,8 @@ $('tree').addEventListener('keydown', e => {
   const i = rows.indexOf(r);
   const key = r ? parseKey(r.dataset.k) : null;
   const go = j => { const t = rows[Math.max(0, Math.min(rows.length - 1, j))]; if (t) t.focus(); };
-  switch (e.key) {
+  // a Mac's delete key is Backspace
+  switch (MAC && e.key === 'Backspace' ? 'Delete' : e.key) {
     case 'ArrowDown': go(i + 1); break;
     case 'ArrowUp': go(i < 0 ? 0 : i - 1); break;
     case 'Home': go(0); break;
@@ -1704,9 +1726,7 @@ $('pq').addEventListener('keydown', e => {
 $('pal').addEventListener('mousedown', e => { if (e.target === $('pal')) { e.preventDefault(); closePal(); } });
 
 /* ================= menu, dialog, toast ================= */
-function openMenu(x, y, items, isSub = false) {
-  closeMenu();
-  const m = $('menu');
+function fillMenu(m, items) {
   m.replaceChildren();
   for (const it of items) {
     if (it === '-') { m.append(el('div', 'sep')); continue; }
@@ -1714,25 +1734,70 @@ function openMenu(x, y, items, isSub = false) {
     const row = el('div', 'mi' + (it.danger ? ' danger' : '') + (it.disabled ? ' dis' : '') + (it.checked ? ' on' : '') + (it.sub ? ' sub' : ''));
     row.tabIndex = -1;
     row.append(el('span', null, it.label));
-    if (it.kbd || it.sub) row.append(el('small', null, it.sub ? '›' : it.kbd));
-    // a submenu replaces this menu in place; focus still goes back where the first one came from
-    if (it.sub) row.subMenu = () => { const ret = menuReturn; openMenu(x, y, it.sub(), true); menuReturn = ret; };
-    row.addEventListener('click', () => { if (row.subMenu) row.subMenu(); else { closeMenu(); it.fn(); } });
+    if (it.kbd || it.sub) row.append(el('small', null, it.sub ? '›' : kb(it.kbd)));
+    if (it.sub) {
+      row.subMenu = focus => openSub(row, it.sub(), focus);
+      row.addEventListener('click', () => row.subMenu(true));
+    } else {
+      row.addEventListener('click', () => { closeMenu(); it.fn(); });
+    }
+    row.addEventListener('mouseenter', () => hoverRow(m, row));
     row.addEventListener('mousemove', () => row.focus({ preventScroll: true }));
     m.append(row);
   }
+}
+function openMenu(x, y, items) {
+  closeMenu();
+  const m = $('menu');
+  fillMenu(m, items);
   m.hidden = false;
   const w = m.offsetWidth, h = m.offsetHeight;
   m.style.left = Math.max(4, Math.min(x, innerWidth - w - 4)) + 'px';
   m.style.top = Math.max(4, y + h > innerHeight - 4 ? y - h : y) + 'px';
   menuReturn = document.activeElement;
   m.focus();
-  // a submenu starts on its current choice, so arrows move from there
-  const on = isSub && m.querySelector('.mi.on');
-  if (on) on.focus();
 }
 let menuReturn = null;
+// A submenu flies out beside its row on hover (or click, or ArrowRight). The short delay lets
+// the pointer cross a neighbouring row on its way into the submenu without closing it.
+const SUB_DELAY = 180;
+let subTimer = 0, subOwner = null;
+function hoverRow(m, row) {
+  clearTimeout(subTimer);
+  if (m !== $('menu') || row === subOwner) return;
+  subTimer = setTimeout(() => { if (row.subMenu) row.subMenu(false); else closeSub(); }, SUB_DELAY);
+}
+function openSub(row, items, focus) {
+  clearTimeout(subTimer);
+  const s = $('submenu');
+  if (subOwner !== row || s.hidden) {
+    closeSub();
+    fillMenu(s, items);
+    subOwner = row;
+    row.classList.add('open');
+    s.hidden = false;
+    const r = row.getBoundingClientRect(), mb = $('menu').getBoundingClientRect();
+    const w = s.offsetWidth, h = s.offsetHeight;
+    // to the right of the menu, or to its left when there's no room
+    const x = mb.right + w + 2 <= innerWidth - 4 ? mb.right + 2 : mb.left - w - 2;
+    s.style.left = Math.max(4, x) + 'px';
+    s.style.top = Math.max(4, Math.min(r.top - 6, innerHeight - h - 4)) + 'px';
+  }
+  // from the keyboard, start on the current choice so arrows move from there
+  if (focus) (s.querySelector('.mi.on') || s.querySelector('.mi:not(.dis)'))?.focus();
+}
+function closeSub() {
+  clearTimeout(subTimer);
+  const s = $('submenu');
+  if (subOwner) subOwner.classList.remove('open');
+  subOwner = null;
+  if (s.hidden) return;
+  s.hidden = true;
+  s.replaceChildren();
+}
+$('submenu').addEventListener('mouseenter', () => clearTimeout(subTimer));
 function closeMenu(restore) {
+  closeSub();
   const m = $('menu');
   if (m.hidden) return;
   m.hidden = true;
@@ -1740,19 +1805,23 @@ function closeMenu(restore) {
   menuReturn = null;
 }
 function menuKey(e) {
-  const rows = [...$('menu').querySelectorAll('.mi:not(.dis)')];
+  const inSub = $('submenu').contains(document.activeElement);
+  const rows = [...(inSub ? $('submenu') : $('menu')).querySelectorAll('.mi:not(.dis)')];
   const i = rows.indexOf(document.activeElement);
   if (!rows.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); e.stopPropagation(); return; }
-  if (e.key === 'ArrowDown') rows[(i + 1) % rows.length].focus();
-  else if (e.key === 'ArrowUp') rows[(i - 1 + rows.length) % rows.length].focus();
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if (!inSub) closeSub();
+    rows[e.key === 'ArrowDown' ? (i + 1) % rows.length : (i - 1 + rows.length) % rows.length].focus();
+  }
   else if (e.key === 'Enter' || e.key === ' ') { if (i >= 0) rows[i].click(); }
-  else if (e.key === 'ArrowRight') { if (i >= 0 && rows[i].subMenu) rows[i].subMenu(); }
+  else if (e.key === 'ArrowRight') { if (!inSub && i >= 0 && rows[i].subMenu) rows[i].subMenu(true); }
+  else if (inSub && (e.key === 'ArrowLeft' || e.key === 'Escape')) { const o = subOwner; closeSub(); if (o) o.focus(); }
   else if (e.key === 'Escape' || e.key === 'Tab') closeMenu(true);
   else return;
   e.preventDefault();
   e.stopPropagation();
 }
-document.addEventListener('mousedown', e => { if (!$('menu').contains(e.target)) closeMenu(); }, true);
+document.addEventListener('mousedown', e => { if (!$('menu').contains(e.target) && !$('submenu').contains(e.target)) closeMenu(); }, true);
 window.addEventListener('resize', () => { closeMenu(); placeHl(); });
 
 let dlgResolve = null;
@@ -1877,7 +1946,7 @@ function toggleWrap() {
   toast(S.settings.word_wrap ? 'Word wrap on' : 'Word wrap off');
 }
 async function toggleAutostart() {
-  try { S.autostart = !!await rpc('set_autostart', { on: !S.autostart }); toast(S.autostart ? 'Starts with Windows' : "Won't start with Windows"); }
+  try { S.autostart = !!await rpc('set_autostart', { on: !S.autostart }); toast(S.autostart ? `${S.autostartLabel}: on` : `${S.autostartLabel}: off`); }
   catch (err) { toast(`Couldn't change startup setting: ${err}`); }
 }
 $('bMore').addEventListener('click', () => {
@@ -1894,10 +1963,12 @@ $('bMore').addEventListener('click', () => {
     })) },
     { label: 'Editor font', sub: () => EDITOR_FONTS.map(([k, label]) => ({ label, checked: (S.settings.editor_font || 'mono') === k, fn: () => setEditorFont(k) })) },
     '-',
-    { label: 'Start with Windows', checked: S.autostart, fn: toggleAutostart },
+    { label: S.autostartLabel, checked: S.autostart, fn: toggleAutostart },
     { label: 'Open data folder', fn: () => rpc('open_data_dir').catch(err => toast(`Couldn't open folder: ${err}`)) },
     '-',
     { label: 'Hide window', kbd: 'Ctrl+W', fn: hideWindow },
+    '-',
+    { label: 'Keyboard shortcuts', kbd: 'F1', fn: openHelp },
   ]);
 });
 $('bNote').addEventListener('click', newNote);
@@ -1994,14 +2065,15 @@ function renderEmpty() {
     ['Ctrl+Shift+F', 'Search all notes'],
     ['Ctrl+F', 'Find in note'],
     ['Ctrl+Shift+E', 'Focus sidebar'],
-    [s.hotkey_toggle, 'Show / hide from anywhere'],
-    [s.hotkey_capture_new, 'Selected text → new note'],
-    [s.hotkey_capture_append, 'Selected text → append to open note'],
+    [s.hotkey_toggle, 'Show / hide from anywhere', true],
+    [s.hotkey_capture_new, 'Selected text → new note', true],
+    [s.hotkey_capture_append, 'Selected text → append to open note', true],
+    ['F1', 'All keyboard shortcuts'],
   ];
-  for (const [k, label] of rows) {
+  for (const [k, label, global] of rows) {
     if (!k) continue;
     const tr = el('tr'), a = el('td'), b = el('td', null, label);
-    a.append(el('kbd', null, k));
+    a.append(el('kbd', null, global ? kbGlobal(k) : kb(k)));
     tr.append(a, b);
     t.append(tr);
   }
@@ -2010,6 +2082,86 @@ function renderEmpty() {
   inner.append(t, cta);
   box.replaceChildren(inner);
 }
+
+/* ================= keyboard shortcuts help ================= */
+// Each row: keys (alternatives separated by ' / '), what they do. kb() turns Ctrl into Cmd on macOS.
+function helpSections() {
+  const s = S.settings;
+  return [
+    ['Notes', [
+      ['Ctrl+N', 'New note (in the open note\'s folder)'],
+      ['Ctrl+P', 'Go to note (quick switcher)'],
+      ['Ctrl+Shift+F', 'Search all notes'],
+      ['Ctrl+Shift+Delete', 'Move the note to the trash'],
+      ['Ctrl+S', 'Nothing to do: notes save as you type'],
+    ]],
+    ['Editing', [
+      ['Ctrl+Z', 'Undo (per note)'],
+      [MAC ? 'Ctrl+Shift+Z' : 'Ctrl+Y / Ctrl+Shift+Z', 'Redo'],
+      ['Ctrl+F', 'Find in this note'],
+      ['Enter / Shift+Enter', MAC ? 'Next / previous match' : 'Next / previous match (also F3 / Shift+F3)'],
+      ['Esc', 'Close find'],
+      ['Tab', 'Insert a tab'],
+    ]],
+    ['View', [
+      ['Ctrl+= / Ctrl+-', 'Larger / smaller text'],
+      ['Ctrl+0', 'Reset text size'],
+      ['Alt+Z', 'Word wrap on / off'],
+      ['Ctrl+W', 'Hide the window'],
+      ['F1', 'This list'],
+    ]],
+    ['Sidebar', [
+      ['Ctrl+Shift+E', 'Focus the sidebar'],
+      ['↑ / ↓', 'Move between notes and folders'],
+      ['← / →', 'Collapse / expand a folder'],
+      ['Enter', 'Open the note, or fold the folder'],
+      ['F2', 'Rename the folder'],
+      ['Delete', 'Move to the trash'],
+      ['Shift+F10', 'The row\'s menu'],
+      ['Esc', 'Back to the editor'],
+    ]],
+    ['From any app', [
+      [s.hotkey_toggle, 'Show / hide Sublime Notes', true],
+      [s.hotkey_capture_new, 'Selected text → new note', true],
+      [s.hotkey_capture_append, 'Selected text → end of the open note', true],
+    ]],
+  ];
+}
+let helpReturn = null;
+function openHelp() {
+  closeMenu();
+  closePal(false);
+  const body = $('hBody'), cols = el('div', 'cols');
+  for (const [title, rows] of helpSections()) {
+    const live = rows.filter(([k]) => k);
+    if (!live.length) continue;
+    const sec = el('div'), t = el('table');
+    sec.append(el('h3', null, title));
+    for (const [keys, label, global] of live) {
+      const tr = el('tr'), a = el('td');
+      for (const k of keys.split(' / ')) a.append(el('kbd', null, global ? kbGlobal(k) : kb(k)));
+      tr.append(a, el('td', null, label));
+      t.append(tr);
+    }
+    sec.append(t);
+    cols.append(sec);
+  }
+  body.replaceChildren(cols, el('p', 'note', 'The hotkeys that work from any app are set in settings.json (⋯ → Open data folder).'));
+  // opened from the ⋯ menu, the focus is still on its (now hidden) row: go back to the editor
+  const a = document.activeElement;
+  helpReturn = a && !a.closest('.menu') && a !== document.body ? a : null;
+  $('help').hidden = false;
+  $('help').querySelector('.box').focus();
+}
+function closeHelp() {
+  if ($('help').hidden) return;
+  $('help').hidden = true;
+  const ret = helpReturn;
+  helpReturn = null;
+  if (ret && ret.isConnected) ret.focus({ preventScroll: true });
+  if (!ret || document.activeElement !== ret) focusEditor();
+}
+$('help').addEventListener('mousedown', e => { if (e.target === $('help')) { e.preventDefault(); closeHelp(); } });
 
 /* ================= keyboard ================= */
 function hideWindow() {
@@ -2024,8 +2176,17 @@ function edOf(t) {
 window.addEventListener('keydown', e => {
   if (!$('dlg').hidden) { dialogKey(e); return; }
   if (!$('menu').hidden) { menuKey(e); return; }
+  if (!$('help').hidden) {
+    // reading only: scrolling keys work, everything else closes it or is swallowed. On a Mac
+    // Cmd keys pass: a prevented keydown never reaches the menu bar (Cmd+Q, Cmd+H).
+    if (e.key === 'Escape' || e.key === 'F1' || e.key === 'Enter') { e.preventDefault(); closeHelp(); }
+    else if (!(MAC && e.metaKey) && !/^(Arrow|Page|Home|End)/.test(e.key)) e.preventDefault();
+    return;
+  }
   const k = e.key, lk = k.length === 1 ? k.toLowerCase() : k;
-  const ctrl = e.ctrlKey || e.metaKey;
+  // on a Mac the shortcuts are Cmd: Control+letter stays the text field's (Ctrl+A, Ctrl+E…)
+  const ctrl = MAC ? e.metaKey : e.ctrlKey || e.metaKey;
+  if (k === 'F1' || (ctrl && !e.altKey && (k === '/' || k === '?'))) { e.preventDefault(); openHelp(); return; }
   const t = e.target;
 
   // undo/redo in a note: always ours (see the undo section). Plain inputs (search, find,
@@ -2046,7 +2207,7 @@ window.addEventListener('keydown', e => {
   }
   if (ctrl && e.shiftKey && !e.altKey) {
     if (lk === 'f') { e.preventDefault(); closeFind(false); $('q').focus(); $('q').select(); return; }
-    if (k === 'Delete') { e.preventDefault(); if (S.cur != null) trashNote(S.cur); return; }
+    if (k === 'Delete' || (MAC && k === 'Backspace')) { e.preventDefault(); if (S.cur != null) trashNote(S.cur); return; }
     if (lk === 'e') { e.preventDefault(); focusTree(); return; }
   }
   if (ctrl && !e.altKey) {
@@ -2063,7 +2224,7 @@ window.addEventListener('keydown', e => {
       case 'r': case 'g': case 'j': case 'u': case 'o': e.preventDefault(); return; // browser leftovers
     }
   }
-  if (e.altKey && !ctrl && lk === 'z') { e.preventDefault(); toggleWrap(); return; }
+  if (e.altKey && !ctrl && (lk === 'z' || e.code === 'KeyZ')) { e.preventDefault(); toggleWrap(); return; }
   if (k === 'F5' || (k === 'F3' && !F.open)) { e.preventDefault(); return; }
   if (k === 'F3' && F.open) { e.preventDefault(); findGo(e.shiftKey ? -1 : 1); return; }
 
@@ -2098,6 +2259,7 @@ window.snFlush = () => {
 };
 window.snShown = () => {
   if (!$('dlg').hidden) { $('dOk').focus(); return; }
+  if (!$('help').hidden) { $('help').querySelector('.box').focus(); return; }
   if (!$('pal').hidden) { $('pq').focus(); return; }
   if (S.renaming != null) return;
   focusEditor();
@@ -2182,6 +2344,11 @@ async function boot() {
   }
   S.settings = d.settings || {};
   S.autostart = !!d.autostart;
+  S.autostartLabel = d.autostart_label || 'Start with Windows';
+  if (MAC) {
+    $('q').placeholder = 'Search notes   ' + kb('Ctrl+Shift+F');
+    $('bNote').title = `New note (${kb('Ctrl+N')})`;
+  }
   S.dataDir = d.data_dir || '';
   replaceLists(d);
   let w = +S.settings.sidebar_width;
