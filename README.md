@@ -1,9 +1,13 @@
 # Sublime Notes
 
-A notes app that is never "unsaved", like Sublime Text's hot exit. There is no save button:
-every keystroke is stored as you type, and closing and reopening shows everything exactly as
-you left it (open note, cursor, scroll). Notes live in a sidebar with nested folders. It sits
-in the tray, and global hotkeys bring it up or clip the selected text from any app into a note.
+Select text in any app, press a hotkey, and it's in a note. **Ctrl+Alt+C** turns the selection
+into a new note; **Ctrl+Alt+A** appends it to the open note without leaving the app you're in.
+Sublime Notes sits in the tray (the menu bar on a Mac) on Windows and macOS, and **Ctrl+Alt+N**
+brings it up.
+
+The notes are never "unsaved", like Sublime Text's hot exit. There is no save button: every
+keystroke is stored as you type, and closing and reopening shows everything exactly as you left
+it (open note, cursor, scroll). Notes live in a sidebar with nested folders.
 
 ![Sublime Notes in the Paper theme](docs/screenshot.png)
 
